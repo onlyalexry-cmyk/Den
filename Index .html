@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Арканоид для Денчика</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; font-family: Arial, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #message {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      color: white; text-align: center; pointer-events: auto;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+      z-index: 10;
+    }
+    .btn {
+      margin-top: 20px;
+      padding: 14px 28px;
+      background: #ff4757; color: white; border: none; font-size: 18px; cursor: pointer;
+      border-radius: 6px; font-weight: bold;
+    }
+    .btn:active { background: #e8414f; }
+  </style>
+</head>
+<body>
+
+<div id="message">
+  <h1 style="font-size:24px; margin:0;">залипуха:для Денчика</h1>
+  <p style="font-size:16px; margin:10px 0 0 0;">видишь мяч,хуяч!</p>
+  <button class="btn" onclick="startGame()">жми заебал</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const message = document.getElementById('message');
+
+  let canvasWidth, canvasHeight;
+
+  function resize() {
+    canvasWidth = window.innerWidth;
+    canvasHeight = window.innerHeight;
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Мяч
+  const ball = { x: canvasWidth/2, y: canvasHeight-100, r: 12, dx: 4, dy: -4 };
+  // Ракетка
+  const paddle = { x: (canvasWidth-120)/2, y: canvasHeight-40, w: 120, h: 15 };
+  // Блоки
+  const blocks = [];
+  const blockW = 60, blockH = 20;
+  const cols = Math.floor(canvasWidth / blockW);
+
+  for (let c = 0; c < cols; c++) {
+    for (let r = 0; r < 3; r++) {
+      blocks.push({ x: c*blockW, y: r*blockH + 40, w: blockW, h: blockH, alive: true });
+    }
+  }
+
+  let gameRunning = false;
+
+  function startGame() {
+    gameRunning = true;
+    message.style.display = 'none';
+    loop();
+  }
+
+  function resetGame() {
+    ball.x = canvasWidth/2; ball.y = canvasHeight-100;
+    ball.dx = 4; ball.dy = -4;
+    paddle.x = (canvasWidth - paddle.w)/2;
+    blocks.forEach(b => b.alive = true);
+    gameRunning = true;
+    loop();
+  }
+
+  function update() {
+    // Движение мяча
+    ball.x += ball.dx;
+    ball.y += ball.dy;
+
+    // Отскок от стен
+    if (ball.x - ball.r < 0 || ball.x + ball.r > canvasWidth) ball.dx *= -1;
+    if (ball.y - ball.r < 0) ball.dy *= -1;
+
+    // Проигрыш
+    if (ball.y + ball.r > canvasHeight) {
+      message.innerHTML = '<h1 style="color:#ff4757">Йогурт без даты</h1><p>Попробуй ещё!</p><button class="btn" onclick="resetGame()">Ещё раз</button>';
+      message.style.display = 'block';
+      gameRunning = false;
+      return;
+    }
+
+    // Удар по ракетке
+    if (
+      ball.x + ball.r > paddle.x &&
+      ball.x - ball.r < paddle.x + paddle.w &&
+      ball.y + ball.r > paddle.y &&
+      ball.y - ball.r < paddle.y + paddle.h
+    ) {
+      ball.dy *= -1;
+      // Немного меняем угол в зависимости от места удара
+      let hitPos = ball.x - (paddle.x + paddle.w/2);
+      ball.dx = hitPos * 0.15;
+    }
+
+    // Удары по блокам
+    for (const b of blocks) {
+      if (!b.alive) continue;
+      if (
+        ball.x + ball.r > b.x &&
+        ball.x - ball.r < b.x + b.w &&
+        ball.y + ball.r > b.y &&
+        ball.y - ball.r < b.y + b.h
+      ) {
+        b.alive = false;
+        ball.dy *= -1;
+      }
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+    // Блоки (ярко-жёлтые)
+    for (const b of blocks) {
+      if (b.alive) {
+        ctx.fillStyle = '#FFD700';
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = '#FFA500';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+      }
+    }
+
+    // Ракетка (ярко-голубая)
+    ctx.fillStyle = '#00BFFF';
+    ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+    ctx.strokeStyle = '#0000FF';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(paddle.x, paddle.y, paddle.w, paddle.h);
+
+    // Мяч (ярко-красный)
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+    ctx.fillStyle = '#FF0000';
+    ctx.fill();
+    ctx.strokeStyle = '#990000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function loop() {
+    if (!gameRunning) return;
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Управление пальцем
+  function handleTouch(e) {
+    const rect = canvas.getBoundingClientRect();
+    const touchX = e.touches[0].clientX - rect.left;
+    paddle.x = touchX - paddle.w / 2;
+
+    if (paddle.x < 0) paddle.x = 0;
+    if (paddle.x + paddle.w > canvasWidth) paddle.x = canvasWidth - paddle.w;
+  }
+
+  canvas.addEventListener('touchmove', handleTouch, { passive: false });
+
+  // Для мыши (на всякий случай)
+  canvas.addEventListener('mousemove', (e) => {
+    let x = e.clientX || e.changedTouches[0]?.clientX;
+    if (!x) return;
+    let rect = canvas.getBoundingClientRect();
+    paddle.x = x - rect.left - paddle.w / 2;
+    if (paddle.x < 0) paddle.x = 0;
+    if (paddle.x + paddle.w > canvasWidth) paddle.x = canvasWidth - paddle.w;
+  });
+</script>
+</body>
+</html>
